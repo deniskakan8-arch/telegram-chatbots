@@ -114,6 +114,28 @@ def get_candidate_cards():
         print(f"Error fetching cards from Informburo: {e}")
         return []
 
+def _absolutize_informburo_urls(html_fragment: str) -> str:
+    """Преобразует относительные src, srcset и href в абсолютные URL informburo.kz."""
+    html_fragment = re.sub(
+        r'(\b(?:src|data-src|href)=["\'])(/(?!/))',
+        r'\1https://informburo.kz/',
+        html_fragment,
+        flags=re.IGNORECASE,
+    )
+
+    def _fix_srcset(match: re.Match) -> str:
+        prefix, value, quote = match.group(1), match.group(2), match.group(3)
+        fixed = re.sub(r'(^|,\s*)(/(?!/))', r'\1https://informburo.kz/', value)
+        return f"{prefix}{fixed}{quote}"
+
+    html_fragment = re.sub(
+        r'(\bsrcset=["\'])([^"\']+)(["\'])',
+        _fix_srcset,
+        html_fragment,
+        flags=re.IGNORECASE,
+    )
+    return html_fragment
+
 def get_card_details(card_url: str):
     """Парсит детальную страницу карточки и формирует чистый HTML по стандартам acat.kz без лишних промо-блоков."""
     try:
@@ -169,6 +191,7 @@ def get_card_details(card_url: str):
         full_art = re.sub(r'<ul\s+class="several-images-read-more"[\s\S]*?</ul>', '', full_art, flags=re.IGNORECASE)
         full_art = re.sub(r'<div\s+class="article-banner[\s\S]*?</div>', '', full_art, flags=re.IGNORECASE)
         full_art = re.sub(r'<p[^>]*>\s*<strong>\s*Читайте также:?\s*</strong>\s*</p>', '', full_art, flags=re.IGNORECASE)
+        full_art = _absolutize_informburo_urls(full_art)
         
         parts = re.split(r'<div\s+class="article-text-card">', full_art, flags=re.IGNORECASE)
         

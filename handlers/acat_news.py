@@ -23,6 +23,9 @@ from handlers.keyboards import (
 
 router = Router()
 
+# Кэш соответствия укороченного slug (до 45 символов для callback_data) полному URL карточки
+_SLUG_URL_CACHE: dict[str, str] = {}
+
 # 1. Главное меню раздела новостей (по кнопке меню или команде /news)
 @router.message(Command("news"))
 @router.message(F.text == "📰 Новости ACAT.KZ")
@@ -219,6 +222,7 @@ async def cb_acat_candidates(callback: CallbackQuery):
         
         if not c["is_published"]:
             slug_short = c["slug"][:45]
+            _SLUG_URL_CACHE[slug_short] = c["url"]
             buttons.append([
                 InlineKeyboardButton(text=f"👁 Превью #{i}", callback_data=f"acat_prev:{slug_short}"),
                 InlineKeyboardButton(text=f"🚀 Опубликовать #{i}", callback_data=f"acat_pub_now:{slug_short}")
@@ -266,7 +270,9 @@ async def cb_acat_publish_next(callback: CallbackQuery):
         f"🔗 <a href=\"{details['card_url']}\">Открыть оригинал на Informburo</a>"
     )
     
-    kb = get_confirm_publish_keyboard(target_card["slug"][:45])
+    slug_short = target_card["slug"][:45]
+    _SLUG_URL_CACHE[slug_short] = target_card["url"]
+    kb = get_confirm_publish_keyboard(slug_short)
     
     if details["image_url"]:
         try:
@@ -288,14 +294,16 @@ async def cb_acat_preview(callback: CallbackQuery):
     slug_part = callback.data.split("acat_prev:")[1]
     await callback.answer("Загрузка карточки...")
     
-    cards = await asyncio.to_thread(get_candidate_cards)
-    matched_url = None
+    matched_url = _SLUG_URL_CACHE.get(slug_part)
     full_slug = slug_part
-    for c in cards:
-        if c["slug"].startswith(slug_part):
-            matched_url = c["url"]
-            full_slug = c["slug"]
-            break
+    if not matched_url:
+        cards = await asyncio.to_thread(get_candidate_cards)
+        for c in cards:
+            if c["slug"].startswith(slug_part):
+                matched_url = c["url"]
+                full_slug = c["slug"]
+                _SLUG_URL_CACHE[slug_part] = matched_url
+                break
             
     if not matched_url:
         matched_url = f"https://informburo.kz/cards/{slug_part}"
@@ -340,12 +348,13 @@ async def cb_acat_confirm_publish(callback: CallbackQuery):
     await callback.answer("Начинаю публикацию...")
     status_msg = await callback.message.answer("⏳ <b>Публикация на acat.kz...</b>\n<i>Авторизация в CMS, загрузка фото и создание записи...</i>", parse_mode="HTML")
     
-    cards = await asyncio.to_thread(get_candidate_cards)
-    target_url = None
-    for c in cards:
-        if c["slug"].startswith(slug_part):
-            target_url = c["url"]
-            break
+    target_url = _SLUG_URL_CACHE.get(slug_part)
+    if not target_url:
+        cards = await asyncio.to_thread(get_candidate_cards)
+        for c in cards:
+            if c["slug"].startswith(slug_part):
+                target_url = c["url"]
+                break
             
     if not target_url:
         target_url = f"https://informburo.kz/cards/{slug_part}"
@@ -402,7 +411,9 @@ async def handle_informburo_url(message: Message):
         f"Хотите опубликовать эту новость на <b>acat.kz</b>?"
     )
     
-    kb = get_confirm_publish_keyboard(slug[:45])
+    slug_short = slug[:45]
+    _SLUG_URL_CACHE[slug_short] = card_url
+    kb = get_confirm_publish_keyboard(slug_short)
     await status_msg.delete()
     
     if details["image_url"]:

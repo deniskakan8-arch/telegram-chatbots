@@ -63,7 +63,7 @@ def get_candidate_cards():
         resp = requests.get(CARDS_URL, timeout=15)
         resp.encoding = "utf-8"
         
-        matches = re.findall(r'<a\s+href="(/cards/[a-zA-Z0-9_-]+)"[^>]*>([\s\S]*?)</a>', resp.text, re.IGNORECASE)
+        matches = re.findall(r'<a\b[^>]*href="(?:https?://informburo\.kz)?(/cards/[a-zA-Z0-9_-]+)"[^>]*>([\s\S]*?)</a>', resp.text, re.IGNORECASE)
         published = get_published_news()
         
         cards = []
